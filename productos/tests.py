@@ -212,3 +212,36 @@ class AccesoYPermisosTests(TestCase):
     def test_el_personal_ve_todos(self):
         self.client.force_login(self.admin)
         self.assertContains(self.client.get(reverse("producto_list")), "Producto de Ana")
+
+
+class LoginEscapadoTests(TestCase):
+    def test_username_con_html_se_escapa_en_el_formulario(self):
+        malo = '"><img src=x onerror=alert(1)>'
+        resp = self.client.post(reverse("login"), {"username": malo, "password": "x"})
+        self.assertEqual(resp.status_code, 200)
+        self.assertNotContains(resp, malo)  # no aparece sin escapar
+        self.assertContains(resp, "&quot;&gt;&lt;img")  # aparece escapado
+
+
+
+class CabecerasSeguridadTests(TestCase):
+    def test_csp_presente_y_restrictiva(self):
+        csp = self.client.get(reverse("login")).headers["Content-Security-Policy"]
+        for parte in ("default-src 'self'", "object-src 'none'", "frame-ancestors 'none'", "https://cdn.tailwindcss.com"):
+            self.assertIn(parte, csp)
+
+    def test_cookie_csrf_es_httponly(self):
+        resp = self.client.get(reverse("login"))
+        self.assertTrue(resp.cookies["csrftoken"]["httponly"])
+
+    def test_paginas_autenticadas_no_se_cachean(self):
+        user = get_user_model().objects.create_user("zeta", password="clave-segura-123")
+        self.client.force_login(user)
+        cc = self.client.get(reverse("producto_list")).headers["Cache-Control"]
+        self.assertIn("no-store", cc)
+        self.assertIn("private", cc)
+
+    def test_script_de_tailwind_con_version_e_integridad(self):
+        html = self.client.get(reverse("login")).content.decode()
+        self.assertIn("cdn.tailwindcss.com/3.4.17", html)
+        self.assertIn('integrity="sha384-', html)

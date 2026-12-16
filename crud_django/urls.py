@@ -1,6 +1,7 @@
 from django.contrib import admin
 from django.urls import path, include
 from django.contrib.auth.views import LoginView, LogoutView
+from rest_framework.authtoken.views import obtain_auth_token
 
 
 urlpatterns = [
@@ -25,4 +26,11 @@ urlpatterns = [
         '',
         include('productos.urls')
     ),
+
+    path("api/", include("productos.api_urls")),
+    path("api/token/", obtain_auth_token, name="api-token"
+    ),
+
+
+
 ]
