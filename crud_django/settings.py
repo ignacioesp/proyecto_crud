@@ -55,6 +55,7 @@ DJANGO_APPS = [
     "django.contrib.staticfiles",
     "rest_framework",
     "rest_framework.authtoken",
+    "corsheaders",
 ]
 
 THIRD_PARTY_APPS = [
@@ -81,6 +82,7 @@ CRISPY_TEMPLATE_PACK = "tailwind"
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
+    "corsheaders.middleware.CorsMiddleware",  # antes de CommonMiddleware
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
@@ -111,11 +113,11 @@ WSGI_APPLICATION = "crud_django.wsgi.application"
 
 # --- Base de datos ----------------------------------------------------------
 
+# DATABASE_URL (por ejemplo la cadena de Neon) tiene prioridad.
+# Sin ella se usa SQLite en DB_PATH (desarrollo local y Docker).
+_DB_PATH = env("DB_PATH", default=str(BASE_DIR / "db.sqlite3"))
 DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.sqlite3",
-        "NAME": env("DB_PATH", default=str(BASE_DIR / "db.sqlite3")),
-    }
+    "default": env.db("DATABASE_URL", default=f"sqlite:///{_DB_PATH}"),
 }
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
@@ -165,3 +167,11 @@ REST_FRAMEWORK = {
         "rest_framework.permissions.IsAuthenticated",
     ],
 }
+
+# --- CORS -------------------------------------------------------------------
+
+# Solo se autoriza el origen del cliente local; cualquier otro queda rechazado.
+CORS_ALLOWED_ORIGINS = env.list("CORS_ALLOWED_ORIGINS", default=[])
+CORS_ALLOW_ALL_ORIGINS = False
+CORS_ALLOW_CREDENTIALS = False
+CORS_URLS_REGEX = r"^/api/.*$"

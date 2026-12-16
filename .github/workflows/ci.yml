@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+          cache: pip
+
+      - name: Instalar dependencias
+        run: python -m pip install -r requirements.txt
+
+      - name: Comprobar configuración
+        run: |
+          python manage.py check --settings=crud_django.ci_settings
+          python manage.py makemigrations --check --dry-run --settings=crud_django.ci_settings
+
+      - name: Ejecutar pruebas
+        run: python manage.py test --settings=crud_django.ci_settings
