@@ -3,10 +3,14 @@ from django.urls import path, include
 from django.contrib.auth.views import LoginView, LogoutView
 from rest_framework.authtoken.views import obtain_auth_token
 
+from .health import healthz
+
 
 urlpatterns = [
 
     path('admin/', admin.site.urls),
+
+    path('healthz/', healthz, name='healthz'),
 
     path(
         'login/',
