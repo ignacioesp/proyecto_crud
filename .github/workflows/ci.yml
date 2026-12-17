@@ -28,6 +28,7 @@ jobs:
         run: |
           python manage.py check --settings=crud_django.ci_settings
           python manage.py makemigrations --check --dry-run --settings=crud_django.ci_settings
+          python manage.py collectstatic --noinput --settings=crud_django.ci_settings
 
       - name: Ejecutar pruebas
         run: python manage.py test --settings=crud_django.ci_settings

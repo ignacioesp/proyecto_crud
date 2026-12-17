@@ -1,0 +1,62 @@
+name: CD
+
+# Publica en Render solo los cambios de main que ya pasaron el CI.
+# Se dispara cuando el workflow "CI" termina; no usa credenciales de la base de datos.
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Un solo despliegue a la vez, sin cancelar el que está en curso.
+concurrency:
+  group: cd-render
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # 1) CI terminó bien  2) vino de un push a main (no de un pull request)
+    # 3) la variable RENDER_URL existe: funciona como interruptor del CD
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      vars.RENDER_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha }}
+      RENDER_URL: ${{ vars.RENDER_URL }}
+      INTERVALO: "15"
+      INTENTOS: "40"
+
+    steps:
+      - name: Pedir el despliegue de este commit a Render
+        env:
+          RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$RENDER_DEPLOY_HOOK" ]; then
+            echo "::error::Falta el secret RENDER_DEPLOY_HOOK"
+            exit 1
+          fi
+          curl -fsS -X POST "${RENDER_DEPLOY_HOOK}&ref=${SHA}" -o /dev/null
+          echo "Despliegue solicitado para el commit ${SHA}"
+
+      - name: Verificar que /healthz/ publica ese commit
+        run: |
+          URL="${RENDER_URL%/}/healthz/"
+          for i in $(seq 1 "$INTENTOS"); do
+            RESP=$(curl -sS --max-time 20 "$URL" || true)
+            REV=$(echo "$RESP" | jq -r '.revision // empty' 2>/dev/null || true)
+            BD=$(echo "$RESP" | jq -r '.database // empty' 2>/dev/null || true)
+            echo "Intento $i/$INTENTOS: revisión publicada=${REV:-sin respuesta}, base=${BD:-?}"
+            if [ "$REV" = "$SHA" ] && [ "$BD" = "ok" ]; then
+              echo "OK: Render publica el commit ${SHA} y la base responde."
+              exit 0
+            fi
+            sleep "$INTERVALO"
+          done
+          echo "::error::Render no publicó el commit ${SHA} a tiempo."
+          exit 1
