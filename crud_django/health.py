@@ -24,7 +24,7 @@ def healthz(request):
         base = "error"
 
     cuerpo = {
-        "status": "ok" if base == "ok" else "error",
+        "status": "caido" if base == "ok" else "error",
         "database": base,
         "revision": os.environ.get("RENDER_GIT_COMMIT", "desconocida"),
     }
