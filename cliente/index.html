@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cliente de prueba – API de productos</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --txt:#1c2330; --mut:#5b6575; --bd:#d8dde5; --ac:#2457d6; --ok:#17794a; --err:#b42318; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#12151b; --card:#1b2029; --txt:#e8ebf0; --mut:#9aa4b2; --bd:#2d3440; --ac:#7aa2ff; --ok:#4cc38a; --err:#ff7b72; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:16px; background:var(--bg); color:var(--txt); font:15px/1.45 system-ui, sans-serif; }
+  main { max-width:960px; margin:0 auto; display:grid; gap:16px; }
+  h1 { font-size:20px; margin:0; }
+  h2 { font-size:16px; margin:0 0 10px; }
+  section { background:var(--card); border:1px solid var(--bd); border-radius:8px; padding:14px; }
+  .fila { display:flex; flex-wrap:wrap; gap:8px; align-items:end; }
+  label { display:grid; gap:3px; font-size:13px; color:var(--mut); }
+  input { padding:7px 9px; border:1px solid var(--bd); border-radius:6px; background:var(--bg); color:var(--txt); font:inherit; min-width:150px; }
+  button { padding:8px 12px; border:1px solid var(--ac); background:var(--ac); color:#fff; border-radius:6px; font:inherit; cursor:pointer; }
+  button.sec { background:transparent; color:var(--ac); }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--bd); }
+  .estado { font-weight:600; }
+  .ok { color:var(--ok); } .err { color:var(--err); }
+  pre { margin:8px 0 0; padding:10px; background:var(--bg); border:1px solid var(--bd); border-radius:6px; overflow:auto; max-height:260px; white-space:pre-wrap; word-break:break-word; font-size:13px; }
+  .mut { color:var(--mut); font-size:13px; }
+  @media (max-width:560px) { input { min-width:0; width:100%; } label { width:100%; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Cliente de prueba – API de productos</h1>
+
+  <section>
+    <h2>1. Conexión</h2>
+    <div class="fila">
+      <label>URL de la API
+        <input id="base" value="http://localhost:8000" size="28">
+      </label>
+    </div>
+    <p class="mut">Origen de esta página: <strong id="origen"></strong>. El navegador decide si la API acepta este origen (CORS).</p>
+  </section>
+
+  <section>
+    <h2>2. Iniciar sesión (obtiene un token)</h2>
+    <form id="f-login" class="fila">
+      <label>Usuario <input id="usuario" autocomplete="username" required></label>
+      <label>Contraseña <input id="clave" type="password" autocomplete="current-password" required></label>
+      <button type="submit">Entrar</button>
+      <button type="button" class="sec" id="b-salir">Cerrar sesión</button>
+    </form>
+    <p class="mut">Sesión: <span id="sesion" class="estado">sin iniciar</span> (el token se guarda solo en memoria y no se muestra).</p>
+  </section>
+
+  <section>
+    <h2>3. Productos</h2>
+    <div class="fila">
+      <button id="b-listar" type="button">Listar mis productos</button>
+    </div>
+    <table>
+      <thead><tr><th>ID</th><th>Nombre</th><th>Precio</th><th>Stock</th><th>Propietario</th></tr></thead>
+      <tbody id="tabla"><tr><td colspan="5" class="mut">Sin datos todavía.</td></tr></tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>4. Crear producto (operación de escritura)</h2>
+    <form id="f-crear" class="fila">
+      <label>Nombre <input id="c-nombre"></label>
+      <label>Descripción <input id="c-desc"></label>
+      <label>Precio <input id="c-precio" type="text" inputmode="decimal"></label>
+      <label>Stock <input id="c-stock" type="text" inputmode="numeric"></label>
+      <button type="submit">Crear</button>
+    </form>
+    <p class="mut">Los campos no se validan en el navegador a propósito: así se ve cómo el servidor rechaza datos inválidos.</p>
+  </section>
+
+  <section>
+    <h2>5. Pruebas de acceso</h2>
+    <div class="fila">
+      <label>ID de producto <input id="p-id" type="text" inputmode="numeric" size="6" value="1"></label>
+      <button type="button" id="b-leer">Leer producto por ID (con token)</button>
+      <button type="button" class="sec" id="b-anon">Listar SIN token</button>
+      <button type="button" class="sec" id="b-falso">Listar con token inválido</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Última petición</h2>
+    <div id="resumen" class="mut">Todavía no se hizo ninguna.</div>
+    <pre id="cuerpo"></pre>
+  </section>
+</main>
+
+<script>
+"use strict";
+let token = null;
+const $ = (id) => document.getElementById(id);
+$("origen").textContent = location.origin;
+
+const base = () => $("base").value.trim().replace(/\/+$/, "");
+
+async function llamar(metodo, ruta, { cuerpo, conToken = true, tokenForzado, silencioso = false } = {}) {
+  const url = base() + ruta;
+  const cab = { "Accept": "application/json" };
+  const t = tokenForzado !== undefined ? tokenForzado : (conToken ? token : null);
+  if (t) cab["Authorization"] = "Token " + t;
+  if (cuerpo !== undefined) cab["Content-Type"] = "application/json";
+  try {
+    const r = await fetch(url, { method: metodo, headers: cab, body: cuerpo !== undefined ? JSON.stringify(cuerpo) : undefined });
+    let datos = null;
+    const txt = await r.text();
+    try { datos = txt ? JSON.parse(txt) : null; } catch { datos = txt.slice(0, 500); }
+    if (!silencioso) mostrar(metodo, ruta, r.status, datos, t ? "con token" : "sin token");
+    return { status: r.status, datos };
+  } catch (e) {
+    mostrar(metodo, ruta, null, "El navegador bloqueó la petición o no hubo respuesta (posible error de CORS). Revisa Consola y Network en DevTools.", t ? "con token" : "sin token");
+    return { status: null, datos: null };
+  }
+}
+
+function mostrar(metodo, ruta, status, datos, auth) {
+  const r = $("resumen");
+  r.textContent = "";
+  const b = document.createElement("span");
+  b.className = "estado " + (status && status < 400 ? "ok" : "err");
+  b.textContent = status === null ? "SIN RESPUESTA" : "HTTP " + status;
+  r.append(metodo + " " + ruta + " (" + auth + ") → ", b);
+  const c = $("cuerpo");
+  // Se oculta el valor del token si la respuesta lo trae.
+  const copia = (datos && typeof datos === "object" && !Array.isArray(datos) && "token" in datos) ? { ...datos, token: "(oculto)" } : datos;
+  c.textContent = typeof copia === "string" ? copia : JSON.stringify(copia, null, 2);
+}
+
+function pintarTabla(lista) {
+  const tb = $("tabla");
+  tb.textContent = "";
+  if (!Array.isArray(lista) || lista.length === 0) {
+    const tr = tb.insertRow(); const td = tr.insertCell(); td.colSpan = 5; td.className = "mut"; td.textContent = "Sin productos."; return;
+  }
+  for (const p of lista) {
+    const tr = tb.insertRow();
+    for (const v of [p.id, p.nombre, p.precio, p.stock, p.propietario]) tr.insertCell().textContent = v;
+  }
+}
+
+$("f-login").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const { status, datos } = await llamar("POST", "/api/token/", { conToken: false, cuerpo: { username: $("usuario").value, password: $("clave").value } });
+  if (status === 200 && datos && datos.token) {
+    token = datos.token; $("sesion").textContent = "iniciada como " + $("usuario").value; $("sesion").className = "estado ok";
+  } else {
+    token = null; $("sesion").textContent = "sin iniciar"; $("sesion").className = "estado err";
+  }
+  $("clave").value = "";
+});
+
+$("b-salir").addEventListener("click", () => { token = null; $("sesion").textContent = "sin iniciar"; $("sesion").className = "estado"; });
+
+$("b-listar").addEventListener("click", async () => {
+  const { status, datos } = await llamar("GET", "/api/productos/");
+  if (status === 200) pintarTabla(datos);
+});
+
+$("f-crear").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const cuerpo = { nombre: $("c-nombre").value, descripcion: $("c-desc").value, precio: $("c-precio").value, stock: $("c-stock").value };
+  const { status } = await llamar("POST", "/api/productos/", { cuerpo });
+  if (status === 201) {
+    // Refresca la tabla sin pisar el resultado del POST en "Última petición".
+    const l = await llamar("GET", "/api/productos/", { silencioso: true });
+    if (l.status === 200) pintarTabla(l.datos);
+  }
+});
+
+$("b-leer").addEventListener("click", () => {
+  const id = encodeURIComponent($("p-id").value.trim());
+  llamar("GET", "/api/productos/" + id + "/");
+});
+$("b-anon").addEventListener("click", () => llamar("GET", "/api/productos/", { conToken: false }));
+$("b-falso").addEventListener("click", () => llamar("GET", "/api/productos/", { tokenForzado: "0000000000000000000000000000000000000000" }));
+</script>
+</body>
+</html>
