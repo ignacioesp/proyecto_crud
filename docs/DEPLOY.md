@@ -55,3 +55,5 @@ Render, servicio web gratuito ([docs](https://render.com/docs/free)): se apaga t
 Neon, plan Free ([docs](https://neon.com/docs/introduction/free-plan)): 1 GB por proyecto; 100 CU-hours al mes; el cómputo se suspende tras 5 min sin actividad (no se puede desactivar); 5 GB de transferencia al mes; hasta 10 ramas por proyecto.
 
 Referencias: [Deploy hooks](https://render.com/docs/deploy-hooks), [Deploying a specific commit](https://render.com/docs/deploy-a-commit), [Variables de entorno de Render](https://render.com/docs/environment-variables), [Python version en Render](https://render.com/docs/python-version).
+
+Última verificación del flujo CI/CD: 17-12-2026.
